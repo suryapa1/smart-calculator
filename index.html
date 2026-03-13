@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>High School Calculator</title>
+<style>
+  :root {
+    --bg: #1a1a2e; --calc-bg: #16213e; --calc-border: #0f3460;
+    --display-bg: #0a0a1a; --btn: #1a1a3e; --btn-hover: #2a2a5e;
+    --btn-op: #e94560; --btn-op-hover: #ff6b81;
+    --btn-fn: #0f3460; --btn-fn-hover: #1a5276;
+    --btn-eq: #00b894; --btn-eq-hover: #00d2a0;
+    --btn-mode: #6c5ce7; --btn-mode-hover: #a29bfe;
+    --text: #eee; --muted: #7f8c8d; --accent: #e94560;
+    --display-text: #00ff88; --shadow: rgba(0,0,0,0.4);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
+    background: var(--bg); color: var(--text);
+    min-height: 100vh; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; padding: 20px;
+  }
+
+  /* Calculator shell */
+  .calculator {
+    width: 420px; background: var(--calc-bg);
+    border-radius: 24px; border: 2px solid var(--calc-border);
+    box-shadow: 0 20px 60px var(--shadow), 0 0 40px rgba(233,69,96,0.08);
+    overflow: hidden; position: relative;
+  }
+
+  /* Top bar with brand + mode pills */
+  .top-bar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 18px 8px;
+  }
+  .brand { font-size: 0.7rem; color: var(--muted); letter-spacing: 2px; text-transform: uppercase; }
+  .mode-indicator {
+    font-size: 0.65rem; background: var(--btn-mode); color: white;
+    padding: 3px 10px; border-radius: 10px; letter-spacing: 1px;
+  }
+
+  /* Display */
+  .display {
+    margin: 0 14px; border-radius: 14px; background: var(--display-bg);
+    border: 1px solid #1a2a4a; padding: 16px 20px; min-height: 110px;
+    display: flex; flex-direction: column; justify-content: flex-end;
+    position: relative; overflow: hidden;
+  }
+  .display::before {
+    content: ''; position: absolute; top: 0; left: 0; right: 0; height: 30%;
+    background: linear-gradient(180deg, rgba(0,255,136,0.03), transparent);
+    pointer-events: none;
+  }
+  .display .expr {
+    font-size: 0.85rem; color: var(--muted); min-height: 22px;
+    word-break: break-all; text-align: right;
+  }
+  .display .result {
+    font-size: 2.2rem; color: var(--display-text); text-align: right;
+    font-weight: 700; word-break: break-all; line-height: 1.2;
+    text-shadow: 0 0 12px rgba(0,255,136,0.3);
+    min-height: 42px; margin-top: 4px;
+  }
+  .display .result.error { color: var(--accent); font-size: 1rem; text-shadow: none; }
+  .display .result.multi { font-size: 1rem; line-height: 1.6; }
+
+  /* Mode switcher row */
+  .mode-row {
+    display: flex; gap: 4px; padding: 12px 14px 4px;
+  }
+  .mode-btn {
+    flex: 1; padding: 8px 4px; border: none; border-radius: 10px;
+    background: var(--btn); color: var(--muted); cursor: pointer;
+    font-size: 0.7rem; font-family: inherit; letter-spacing: 0.5px;
+    transition: all 0.2s; text-transform: uppercase;
+  }
+  .mode-btn:hover { background: var(--btn-hover); color: var(--text); }
+  .mode-btn.active {
+    background: var(--btn-mode); color: white;
+    box-shadow: 0 2px 12px rgba(108,92,231,0.4);
+  }
+
+  /* Button grid */
+  .btn-grid {
+    display: grid; gap: 6px; padding: 10px 14px 16px;
+  }
+  .grid-4 { grid-template-columns: repeat(4, 1fr); }
+  .grid-5 { grid-template-columns: repeat(5, 1fr); }
+
+  .btn {
+    padding: 16px 6px; border: none; border-radius: 12px;
+    font-family: inherit; font-size: 1rem; font-weight: 600;
+    cursor: pointer; transition: all 0.15s; color: var(--text);
+    background: var(--btn); position: relative; overflow: hidden;
+  }
+  .btn:hover { background: var(--btn-hover); transform: translateY(-1px); }
+  .btn:active { transform: translateY(1px); }
+
+  .btn.op { background: var(--btn-op); color: white; }
+  .btn.op:hover { background: var(--btn-op-hover); }
+
+  .btn.fn { background: var(--btn-fn); color: #74b9ff; font-size: 0.8rem; }
+  .btn.fn:hover { background: var(--btn-fn-hover); }
+
+  .btn.eq { background: var(--btn-eq); color: white; }
+  .btn.eq:hover { background: var(--btn-eq-hover); }
+
+  .btn.span2 { grid-column: span 2; }
+  .btn.small-text { font-size: 0.75rem; }
+
+  /* Hidden panels */
+  .key-panel { display: none; }
+  .key-panel.active { display: block; }
+
+  /* Input overlay for special modes */
+  .input-row {
+    display: flex; gap: 6px; padding: 0 14px 6px;
+  }
+  .input-row input {
+    flex: 1; padding: 10px 12px; border-radius: 10px;
+    border: 1px solid #1a2a4a; background: var(--display-bg);
+    color: var(--display-text); font-family: inherit; font-size: 0.95rem;
+    outline: none; text-align: center;
+  }
+  .input-row input:focus { border-color: var(--btn-mode); }
+  .input-row input::placeholder { color: #334; }
+  .input-label {
+    padding: 0 18px 4px; font-size: 0.7rem; color: var(--muted);
+    letter-spacing: 0.5px;
+  }
+
+  @media (max-width: 460px) {
+    .calculator { width: 100%; border-radius: 18px; }
+    .btn { padding: 14px 4px; font-size: 0.9rem; }
+    .display .result { font-size: 1.8rem; }
+  }
+</style>
+</head>
+<body>
+
+<div class="calculator">
+  <!-- Top bar -->
+  <div class="top-bar">
+    <span class="brand">HS Calc Pro</span>
+    <span class="mode-indicator" id="mode-label">BASIC</span>
+  </div>
+
+  <!-- Display -->
+  <div class="display">
+    <div class="expr" id="expr"></div>
+    <div class="result" id="result">0</div>
+  </div>
+
+  <!-- Mode switcher -->
+  <div class="mode-row">
+    <button class="mode-btn active" data-mode="basic">Basic</button>
+    <button class="mode-btn" data-mode="scientific">Scientific</button>
+    <button class="mode-btn" data-mode="algebra">Algebra</button>
+    <button class="mode-btn" data-mode="stats">Statistics</button>
+  </div>
+
+  <!-- ═══ BASIC MODE ═══ -->
+  <div class="key-panel active" id="panel-basic">
+    <div class="btn-grid grid-4">
+      <button class="btn fn" onclick="clearAll()">AC</button>
+      <button class="btn fn" onclick="backspace()">DEL</button>
+      <button class="btn fn" onclick="inputOp('%')">%</button>
+      <button class="btn op" onclick="inputOp('/')">÷</button>
+
+      <button class="btn" onclick="inputNum('7')">7</button>
+      <button class="btn" onclick="inputNum('8')">8</button>
+      <button class="btn" onclick="inputNum('9')">9</button>
+      <button class="btn op" onclick="inputOp('*')">×</button>
+
+      <button class="btn" onclick="inputNum('4')">4</button>
+      <button class="btn" onclick="inputNum('5')">5</button>
+      <button class="btn" onclick="inputNum('6')">6</button>
+      <button class="btn op" onclick="inputOp('-')">−</button>
+
+      <button class="btn" onclick="inputNum('1')">1</button>
+      <button class="btn" onclick="inputNum('2')">2</button>
+      <button class="btn" onclick="inputNum('3')">3</button>
+      <button class="btn op" onclick="inputOp('+')">+</button>
+
+      <button class="btn" onclick="inputNum('00')">00</button>
+      <button class="btn" onclick="inputNum('0')">0</button>
+      <button class="btn" onclick="inputNum('.')">.</button>
+      <button class="btn eq" onclick="calculate()">=</button>
+    </div>
+  </div>
+
+  <!-- ═══ SCIENTIFIC MODE ═══ -->
+  <div class="key-panel" id="panel-scientific">
+    <div class="btn-grid grid-5">
+      <button class="btn fn" onclick="clearAll()">AC</button>
+      <button class="btn fn" onclick="backspace()">DEL</button>
+      <button class="btn fn" onclick="inputOp('^')">x^y</button>
+      <button class="btn fn" onclick="sciFunc('sqrt')">√x</button>
+      <button class="btn fn" onclick="sciFunc('cbrt')">∛x</button>
+
+      <button class="btn fn" onclick="sciFunc('sin')">sin</button>
+      <button class="btn fn" onclick="sciFunc('cos')">cos</button>
+      <button class="btn fn" onclick="sciFunc('tan')">tan</button>
+      <button class="btn fn" onclick="sciFunc('log')">log</button>
+      <button class="btn fn" onclick="sciFunc('ln')">ln</button>
+
+      <button class="btn fn" onclick="sciFunc('fact')">n!</button>
+      <button class="btn fn" onclick="sciFunc('abs')">|x|</button>
+      <button class="btn fn" onclick="inputNum(Math.PI.toString())">π</button>
+      <button class="btn fn" onclick="inputNum(Math.E.toString())">e</button>
+      <button class="btn op" onclick="inputOp('/')">÷</button>
+
+      <button class="btn" onclick="inputNum('7')">7</button>
+      <button class="btn" onclick="inputNum('8')">8</button>
+      <button class="btn" onclick="inputNum('9')">9</button>
+      <button class="btn op" onclick="inputOp('*')">×</button>
+      <button class="btn op" onclick="inputOp('-')">−</button>
+
+      <button class="btn" onclick="inputNum('4')">4</button>
+      <button class="btn" onclick="inputNum('5')">5</button>
+      <button class="btn" onclick="inputNum('6')">6</button>
+      <button class="btn op" onclick="inputOp('+')">+</button>
+      <button class="btn eq" onclick="calculate()" style="grid-row:span 2">=</button>
+
+      <button class="btn" onclick="inputNum('1')">1</button>
+      <button class="btn" onclick="inputNum('2')">2</button>
+      <button class="btn" onclick="inputNum('3')">3</button>
+      <button class="btn" onclick="inputNum('0')">0</button>
+    </div>
+  </div>
+
+  <!-- ═══ ALGEBRA MODE ═══ -->
+  <div class="key-panel" id="panel-algebra">
+    <div class="input-label">Quadratic: ax² + bx + c = 0</div>
+    <div class="input-row">
+      <input type="number" id="qa" placeholder="a" step="any">
+      <input type="number" id="qb" placeholder="b" step="any">
+      <input type="number" id="qc" placeholder="c" step="any">
+    </div>
+    <div class="btn-grid grid-4">
+      <button class="btn eq span2" onclick="solveQuadratic()">Solve Quadratic</button>
+      <button class="btn fn span2" onclick="clearAlgebra()">Clear</button>
+    </div>
+
+    <div class="input-label" style="margin-top:6px;">Permutation & Combination</div>
+    <div class="input-row">
+      <input type="number" id="pn" placeholder="n" min="0">
+      <input type="number" id="pr" placeholder="r" min="0">
+    </div>
+    <div class="btn-grid grid-4">
+      <button class="btn fn span2" onclick="calcPerm()">nPr</button>
+      <button class="btn fn span2" onclick="calcComb()">nCr</button>
+    </div>
+
+    <div class="input-label" style="margin-top:6px;">GCD & LCM</div>
+    <div class="input-row">
+      <input type="number" id="ga" placeholder="A" step="1">
+      <input type="number" id="gb" placeholder="B" step="1">
+    </div>
+    <div class="btn-grid grid-4">
+      <button class="btn fn span2" onclick="calcGcdLcm('gcd')">GCD</button>
+      <button class="btn fn span2" onclick="calcGcdLcm('lcm')">LCM</button>
+    </div>
+
+    <div class="input-label" style="margin-top:6px;">Percentage — A is what % of B?</div>
+    <div class="input-row">
+      <input type="number" id="pcta" placeholder="Part" step="any">
+      <input type="number" id="pctb" placeholder="Whole" step="any">
+    </div>
+    <div class="btn-grid grid-4">
+      <button class="btn eq span2" onclick="calcPercent()">Calculate %</button>
+      <button class="btn fn span2" onclick="clearAlgebra()">Clear</button>
+    </div>
+  </div>
+
+  <!-- ═══ STATISTICS MODE ═══ -->
+  <div class="key-panel" id="panel-stats">
+    <div class="input-label">Enter numbers (comma-separated)</div>
+    <div class="input-row">
+      <input type="text" id="stats-input" placeholder="10, 20, 30, 40, 50" style="text-align:left;">
+    </div>
+    <div class="btn-grid grid-4">
+      <button class="btn eq span2" onclick="calcStats()">Analyze</button>
+      <button class="btn fn span2" onclick="clearStats()">Clear</button>
+    </div>
+    <div style="padding:0 14px 14px;">
+      <div id="stats-results" style="
+        background:var(--display-bg); border-radius:12px; padding:14px 16px;
+        border:1px solid #1a2a4a; min-height:60px; font-size:0.85rem;
+        color:var(--muted); line-height:2;
+      ">
+        Enter numbers above and press Analyze
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── State ──────────────────────────────────────────────────────
+let current = '0';
+let expression = '';
+let operator = null;
+let prevValue = null;
+let freshResult = false;
+
+const $expr = document.getElementById('expr');
+const $result = document.getElementById('result');
+const $modeLabel = document.getElementById('mode-label');
+
+function updateDisplay() {
+  $result.className = 'result';
+  $result.textContent = current;
+}
+function showExpr(text) { $expr.textContent = text; }
+function showResult(text, isMulti = false, isError = false) {
+  $result.className = 'result' + (isMulti ? ' multi' : '') + (isError ? ' error' : '');
+  $result.textContent = text;
+}
+
+// ── Mode switching ─────────────────────────────────────────────
+document.querySelectorAll('.mode-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.key-panel').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('panel-' + btn.dataset.mode).classList.add('active');
+    $modeLabel.textContent = btn.dataset.mode.toUpperCase();
+    clearAll();
+  });
+});
+
+// ── Basic input ────────────────────────────────────────────────
+function inputNum(n) {
+  if (freshResult) { current = ''; freshResult = false; }
+  if (current === '0' && n !== '.') current = '';
+  current += n;
+  updateDisplay();
+}
+
+function inputOp(op) {
+  if (operator && !freshResult) calculate();
+  prevValue = parseFloat(current);
+  operator = op;
+  const opSymbols = {'+':'+', '-':'−', '*':'×', '/':'÷', '^':'^', '%':'mod'};
+  showExpr(formatNum(prevValue) + ' ' + (opSymbols[op] || op));
+  freshResult = true;
+}
+
+function backspace() {
+  if (current.length > 1) current = current.slice(0, -1);
+  else current = '0';
+  updateDisplay();
+}
+
+function clearAll() {
+  current = '0'; expression = ''; operator = null;
+  prevValue = null; freshResult = false;
+  showExpr(''); updateDisplay();
+}
+
+function formatNum(n) {
+  if (Number.isInteger(n) && Math.abs(n) < 1e15) return n.toString();
+  return parseFloat(n.toPrecision(12)).toString();
+}
+
+// ── API helper ─────────────────────────────────────────────────
+async function api(endpoint, body) {
+  const res = await fetch('/api/' + endpoint, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const err = await res.json();
+    throw new Error(err.detail || 'Error');
+  }
+  return res.json();
+}
+
+// ── Basic calculate ────────────────────────────────────────────
+async function calculate() {
+  if (operator === null || prevValue === null) return;
+  const b = parseFloat(current);
+  const a = prevValue;
+  const opMap = {'+':'add', '-':'subtract', '*':'multiply', '/':'divide', '^':'power', '%':'modulo'};
+  const opSymbols = {'+':'+', '-':'−', '*':'×', '/':'÷', '^':'^', '%':'mod'};
+
+  showExpr(formatNum(a) + ' ' + (opSymbols[operator]||operator) + ' ' + formatNum(b));
+
+  try {
+    const data = await api('basic', {a, b, operation: opMap[operator]});
+    current = formatNum(data.result);
+    updateDisplay();
+  } catch(e) {
+    showResult(e.message, false, true);
+  }
+  operator = null; prevValue = null; freshResult = true;
+}
+
+// ── Scientific functions ───────────────────────────────────────
+async function sciFunc(fn) {
+  const val = parseFloat(current);
+  if (isNaN(val)) { showResult('Enter a number first', false, true); return; }
+
+  const fnLabels = {
+    sqrt:'√', cbrt:'∛', abs:'|x|', sin:'sin', cos:'cos', tan:'tan',
+    log:'log₁₀', ln:'ln', fact:'!'
+  };
+
+  try {
+    let data;
+    switch(fn) {
+      case 'sqrt':  data = await api('sqrt', {value: val}); break;
+      case 'cbrt':  data = await api('cbrt', {value: val}); break;
+      case 'abs':   data = await api('absolute', {value: val}); break;
+      case 'fact':  data = await api('factorial', {value: val}); break;
+      case 'ln':    data = await api('ln', {value: val}); break;
+      case 'log':   data = await api('log', {value: val, base: 10}); break;
+      case 'sin': case 'cos': case 'tan':
+        data = await api('trig', {angle_degrees: val});
+        showExpr(`sin(${val}°)  cos(${val}°)  tan(${val}°)`);
+        const tanVal = data.tan === 'undefined' ? 'undef' : formatNum(data.tan);
+        showResult(`sin=${formatNum(data.sin)}  cos=${formatNum(data.cos)}  tan=${tanVal}`, true);
+        freshResult = true;
+        return;
+    }
+
+    if (fn === 'fact') {
+      showExpr(`${val}!`);
+    } else {
+      showExpr(`${fnLabels[fn]}(${formatNum(val)})`);
+    }
+    current = formatNum(data.result);
+    updateDisplay();
+    freshResult = true;
+  } catch(e) {
+    showResult(e.message, false, true);
+  }
+}
+
+// ── Algebra: Quadratic ─────────────────────────────────────────
+async function solveQuadratic() {
+  const a = parseFloat(document.getElementById('qa').value);
+  const b = parseFloat(document.getElementById('qb').value);
+  const c = parseFloat(document.getElementById('qc').value);
+  if ([a,b,c].some(isNaN)) { showResult('Fill in a, b, c', false, true); return; }
+
+  try {
+    const data = await api('quadratic', {a, b, c});
+    showExpr(`${a}x² + ${b}x + ${c} = 0    Δ = ${data.discriminant}`);
+    showResult(`x₁ = ${data.x1}    x₂ = ${data.x2}`, true);
+  } catch(e) { showResult(e.message, false, true); }
+}
+
+function clearAlgebra() {
+  ['qa','qb','qc','pn','pr','ga','gb','pcta','pctb'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = '';
+  });
+  showExpr(''); showResult('0');
+}
+
+// ── Algebra: nPr / nCr ─────────────────────────────────────────
+async function calcPerm() {
+  const n = parseInt(document.getElementById('pn').value);
+  const r = parseInt(document.getElementById('pr').value);
+  if (isNaN(n) || isNaN(r)) { showResult('Fill in n and r', false, true); return; }
+  try {
+    const data = await api('permutation', {n, r});
+    showExpr(`P(${n}, ${r})`);
+    showResult(data.result.toString());
+  } catch(e) { showResult(e.message, false, true); }
+}
+
+async function calcComb() {
+  const n = parseInt(document.getElementById('pn').value);
+  const r = parseInt(document.getElementById('pr').value);
+  if (isNaN(n) || isNaN(r)) { showResult('Fill in n and r', false, true); return; }
+  try {
+    const data = await api('combination', {n, r});
+    showExpr(`C(${n}, ${r})`);
+    showResult(data.result.toString());
+  } catch(e) { showResult(e.message, false, true); }
+}
+
+// ── Algebra: GCD / LCM ─────────────────────────────────────────
+async function calcGcdLcm() {
+  const a = parseInt(document.getElementById('ga').value);
+  const b = parseInt(document.getElementById('gb').value);
+  if (isNaN(a) || isNaN(b)) { showResult('Fill in A and B', false, true); return; }
+  try {
+    const data = await api('gcd-lcm', {a, b, operation:'add'});
+    showExpr(`GCD & LCM of ${a} and ${b}`);
+    showResult(`GCD = ${data.gcd}    LCM = ${data.lcm}`, true);
+  } catch(e) { showResult(e.message, false, true); }
+}
+
+// ── Algebra: Percentage ─────────────────────────────────────────
+async function calcPercent() {
+  const a = parseFloat(document.getElementById('pcta').value);
+  const b = parseFloat(document.getElementById('pctb').value);
+  if (isNaN(a) || isNaN(b)) { showResult('Fill in Part and Whole', false, true); return; }
+  try {
+    const data = await api('percentage', {a, b, operation:'add'});
+    showExpr(`${a} is what % of ${b}?`);
+    showResult(`${data.percentage}%`);
+  } catch(e) { showResult(e.message, false, true); }
+}
+
+// ── Statistics ──────────────────────────────────────────────────
+async function calcStats() {
+  const raw = document.getElementById('stats-input').value;
+  const numbers = raw.split(',').map(s => parseFloat(s.trim())).filter(n => !isNaN(n));
+  if (!numbers.length) { showResult('Enter numbers above', false, true); return; }
+
+  try {
+    const d = await api('stats', {numbers});
+    showExpr(`Stats for [${numbers.join(', ')}]`);
+    showResult(`n=${d.count}  Σ=${d.sum}  x̄=${d.mean}`, true);
+
+    document.getElementById('stats-results').innerHTML = `
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 20px;">
+        <span><span style="color:#7f8c8d">Count:</span> <b style="color:#00ff88">${d.count}</b></span>
+        <span><span style="color:#7f8c8d">Sum:</span> <b style="color:#00ff88">${d.sum}</b></span>
+        <span><span style="color:#7f8c8d">Mean:</span> <b style="color:#00ff88">${d.mean}</b></span>
+        <span><span style="color:#7f8c8d">Median:</span> <b style="color:#00ff88">${d.median}</b></span>
+        <span><span style="color:#7f8c8d">Min:</span> <b style="color:#00ff88">${d.min}</b></span>
+        <span><span style="color:#7f8c8d">Max:</span> <b style="color:#00ff88">${d.max}</b></span>
+        <span><span style="color:#7f8c8d">Range:</span> <b style="color:#00ff88">${d.range}</b></span>
+        <span><span style="color:#7f8c8d">Std Dev:</span> <b style="color:#00ff88">${d.std_dev}</b></span>
+      </div>
+    `;
+  } catch(e) { showResult(e.message, false, true); }
+}
+
+function clearStats() {
+  document.getElementById('stats-input').value = '';
+  document.getElementById('stats-results').innerHTML = 'Enter numbers above and press Analyze';
+  showExpr(''); showResult('0');
+}
+
+// ── Keyboard support ───────────────────────────────────────────
+document.addEventListener('keydown', e => {
+  const activeMode = document.querySelector('.mode-btn.active').dataset.mode;
+  if (activeMode !== 'basic' && activeMode !== 'scientific') return;
+  if (e.target.tagName === 'INPUT') return;
+
+  if (e.key >= '0' && e.key <= '9') inputNum(e.key);
+  else if (e.key === '.') inputNum('.');
+  else if (e.key === '+') inputOp('+');
+  else if (e.key === '-') inputOp('-');
+  else if (e.key === '*') inputOp('*');
+  else if (e.key === '/') { e.preventDefault(); inputOp('/'); }
+  else if (e.key === '^') inputOp('^');
+  else if (e.key === '%') inputOp('%');
+  else if (e.key === 'Enter' || e.key === '=') calculate();
+  else if (e.key === 'Backspace') backspace();
+  else if (e.key === 'Escape' || e.key === 'c' || e.key === 'C') clearAll();
+});
+</script>
+</body>
+</html>
